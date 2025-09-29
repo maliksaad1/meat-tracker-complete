@@ -31,6 +31,15 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
     return `SAR ${amount.toFixed(2)}`;
   };
 
+  const getTypeColor = (type: string) => {
+    switch (type) {
+      case 'Mutton': return colors.danger;
+      case 'Beef': return colors.warning;
+      case 'Miscellaneous': return colors.primary;
+      default: return colors.textSecondary;
+    }
+  };
+
   const handleDelete = () => {
     Alert.alert(
       'Delete Transaction',
@@ -88,30 +97,90 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
 
       <View style={styles.amountRow}>
         <Text style={styles.amount}>{formatCurrency(transaction.amount)}</Text>
-        <View style={[
-          styles.fundSourceBadge,
-          { backgroundColor: transaction.fund_source === 'Owner' ? colors.success + '20' : colors.primary + '20' }
-        ]}>
-          <Text style={[
-            styles.fundSourceText,
-            { color: transaction.fund_source === 'Owner' ? colors.success : colors.primary }
+        <View style={styles.statusContainer}>
+          <View style={[
+            styles.fundSourceBadge,
+            { backgroundColor: transaction.fund_source === 'Owner' ? colors.success + '20' : colors.primary + '20' }
           ]}>
-            {transaction.fund_source}
-          </Text>
+            <Text style={[
+              styles.fundSourceText,
+              { color: transaction.fund_source === 'Owner' ? colors.success : colors.primary }
+            ]}>
+              {transaction.fund_source}
+            </Text>
+          </View>
+          
+          {/* Order Status Badge */}
+          <View style={[
+            styles.orderStatusBadge,
+            { backgroundColor: (transaction.order_status === 'Paid' ? colors.success : colors.danger) + '20' }
+          ]}>
+            <Text style={[
+              styles.orderStatusText,
+              { color: transaction.order_status === 'Paid' ? colors.success : colors.danger }
+            ]}>
+              {transaction.order_status || 'Not Paid'}
+            </Text>
+          </View>
         </View>
       </View>
 
-      <View style={styles.meatInfo}>
-        {transaction.mutton_kg > 0 && (
-          <View style={styles.meatItem}>
-            <View style={[styles.meatDot, { backgroundColor: colors.danger }]} />
-            <Text style={styles.meatText}>Mutton: {transaction.mutton_kg} kg</Text>
+      <View style={styles.transactionInfo}>
+        {/* Transaction Type Display */}
+        <View style={styles.typeInfo}>
+          <View style={[
+            styles.typeBadge,
+            { backgroundColor: getTypeColor(transaction.transaction_type) + '20' }
+          ]}>
+            <Text style={[
+              styles.typeText,
+              { color: getTypeColor(transaction.transaction_type) }
+            ]}>
+              {transaction.transaction_type}
+            </Text>
+          </View>
+        </View>
+
+        {/* Conditional Details */}
+        {(transaction.transaction_type === 'Mutton' || transaction.transaction_type === 'Beef') && (
+          <View style={styles.meatDetails}>
+            {transaction.quantity && (
+              <View style={styles.detailItem}>
+                <Text style={styles.detailLabel}>Quantity:</Text>
+                <Text style={styles.detailValue}>{transaction.quantity}</Text>
+              </View>
+            )}
+            {transaction.carton && (
+              <View style={styles.detailItem}>
+                <Text style={styles.detailLabel}>Carton:</Text>
+                <Text style={styles.detailValue}>{transaction.carton}</Text>
+              </View>
+            )}
           </View>
         )}
-        {transaction.beef_kg > 0 && (
-          <View style={styles.meatItem}>
-            <View style={[styles.meatDot, { backgroundColor: colors.warning }]} />
-            <Text style={styles.meatText}>Beef: {transaction.beef_kg} kg</Text>
+
+        {transaction.transaction_type === 'Miscellaneous' && transaction.description && (
+          <View style={styles.descriptionContainer}>
+            <Text style={styles.descriptionLabel}>Description:</Text>
+            <Text style={styles.descriptionText}>{transaction.description}</Text>
+          </View>
+        )}
+
+        {/* Legacy support - show old data if transaction_type is missing */}
+        {!transaction.transaction_type && (
+          <View style={styles.meatInfo}>
+            {(transaction.mutton_kg || 0) > 0 && (
+              <View style={styles.meatItem}>
+                <View style={[styles.meatDot, { backgroundColor: colors.danger }]} />
+                <Text style={styles.meatText}>Mutton: {transaction.mutton_kg} kg</Text>
+              </View>
+            )}
+            {(transaction.beef_kg || 0) > 0 && (
+              <View style={styles.meatItem}>
+                <View style={[styles.meatDot, { backgroundColor: colors.warning }]} />
+                <Text style={styles.meatText}>Beef: {transaction.beef_kg} kg</Text>
+              </View>
+            )}
           </View>
         )}
       </View>
@@ -173,6 +242,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  statusContainer: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  orderStatusBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  orderStatusText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
   meatInfo: {
     flexDirection: 'row',
     gap: 16,
@@ -196,5 +278,55 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSecondary,
     textAlign: 'right',
+  },
+  transactionInfo: {
+    marginBottom: 8,
+  },
+  typeInfo: {
+    flexDirection: 'row',
+    marginBottom: 8,
+  },
+  typeBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  typeText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  meatDetails: {
+    flexDirection: 'row',
+    gap: 16,
+    marginBottom: 8,
+  },
+  detailItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  detailLabel: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  detailValue: {
+    fontSize: 12,
+    color: colors.text,
+    fontWeight: '600',
+  },
+  descriptionContainer: {
+    marginBottom: 8,
+  },
+  descriptionLabel: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontWeight: '500',
+    marginBottom: 2,
+  },
+  descriptionText: {
+    fontSize: 13,
+    color: colors.text,
+    lineHeight: 18,
   },
 });

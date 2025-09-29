@@ -4,8 +4,16 @@ export interface Transaction {
   supplier_name: string;
   supplier_phone: string;
   amount: number;
-  mutton_kg: number;
-  beef_kg: number;
+  transaction_type: 'Mutton' | 'Beef' | 'Miscellaneous';
+  order_status?: 'Paid' | 'Not Paid';
+  // For Mutton and Beef
+  quantity?: number;
+  carton?: number;
+  // For Miscellaneous
+  description?: string;
+  // Legacy fields (for backward compatibility)
+  mutton_kg?: number;
+  beef_kg?: number;
   fund_source: 'Owner' | 'Shop';
   created_at: string;
 }
@@ -16,6 +24,10 @@ export interface TransactionSummary {
   totalBeef: number;
   ownerAmount: number;
   shopAmount: number;
+  paidAmount: number;
+  unpaidAmount: number;
+  paidCount: number;
+  unpaidCount: number;
   transactionCount: number;
 }
 

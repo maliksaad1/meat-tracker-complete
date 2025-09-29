@@ -32,12 +32,20 @@ export default function ReportsScreen() {
     return filteredTransactions.reduce(
       (summary, transaction) => ({
         totalAmount: summary.totalAmount + transaction.amount,
-        totalMutton: summary.totalMutton + transaction.mutton_kg,
-        totalBeef: summary.totalBeef + transaction.beef_kg,
+        totalMutton: summary.totalMutton + (transaction.mutton_kg || 0),
+        totalBeef: summary.totalBeef + (transaction.beef_kg || 0),
         ownerAmount: summary.ownerAmount + 
           (transaction.fund_source === 'Owner' ? transaction.amount : 0),
         shopAmount: summary.shopAmount + 
           (transaction.fund_source === 'Shop' ? transaction.amount : 0),
+        paidAmount: summary.paidAmount + 
+          (transaction.order_status === 'Paid' ? transaction.amount : 0),
+        unpaidAmount: summary.unpaidAmount + 
+          (transaction.order_status === 'Not Paid' || !transaction.order_status ? transaction.amount : 0),
+        paidCount: summary.paidCount + 
+          (transaction.order_status === 'Paid' ? 1 : 0),
+        unpaidCount: summary.unpaidCount + 
+          (transaction.order_status === 'Not Paid' || !transaction.order_status ? 1 : 0),
         transactionCount: summary.transactionCount + 1,
       }),
       {
@@ -46,6 +54,10 @@ export default function ReportsScreen() {
         totalBeef: 0,
         ownerAmount: 0,
         shopAmount: 0,
+        paidAmount: 0,
+        unpaidAmount: 0,
+        paidCount: 0,
+        unpaidCount: 0,
         transactionCount: 0,
       }
     );
@@ -59,30 +71,61 @@ export default function ReportsScreen() {
     // Use the same filtered data as the dashboard
     const { filteredTransactions, filteredSummary } = getFilteredData();
     
-    // Calculate meat cost analysis
+    // Calculate meat cost analysis with backward compatibility
     const meatAnalysis = {
-      muttonTransactions: filteredTransactions.filter(t => t.mutton_kg > 0),
-      beefTransactions: filteredTransactions.filter(t => t.beef_kg > 0),
+      muttonTransactions: filteredTransactions.filter(t => (t.mutton_kg || 0) > 0),
+      beefTransactions: filteredTransactions.filter(t => (t.beef_kg || 0) > 0),
       totalMeatCost: filteredSummary.totalAmount,
       avgMuttonPrice: filteredSummary.totalMutton > 0 ? 
-        filteredTransactions.filter(t => t.mutton_kg > 0).reduce((sum, t) => sum + (t.mutton_kg > 0 ? t.amount / (t.mutton_kg + t.beef_kg) * t.mutton_kg : 0), 0) / filteredSummary.totalMutton : 0,
+        filteredTransactions.filter(t => (t.mutton_kg || 0) > 0)
+          .reduce((sum, t) => {
+            const muttonKg = t.mutton_kg || 0;
+            const beefKg = t.beef_kg || 0;
+            const totalMeat = muttonKg + beefKg;
+            return sum + (totalMeat > 0 ? t.amount / totalMeat * muttonKg : 0);
+          }, 0) / filteredSummary.totalMutton : 0,
       avgBeefPrice: filteredSummary.totalBeef > 0 ? 
-        filteredTransactions.filter(t => t.beef_kg > 0).reduce((sum, t) => sum + (t.beef_kg > 0 ? t.amount / (t.mutton_kg + t.beef_kg) * t.beef_kg : 0), 0) / filteredSummary.totalBeef : 0,
+        filteredTransactions.filter(t => (t.beef_kg || 0) > 0)
+          .reduce((sum, t) => {
+            const muttonKg = t.mutton_kg || 0;
+            const beefKg = t.beef_kg || 0;
+            const totalMeat = muttonKg + beefKg;
+            return sum + (totalMeat > 0 ? t.amount / totalMeat * beefKg : 0);
+          }, 0) / filteredSummary.totalBeef : 0,
     };
     
     const transactionRows = filteredTransactions.map(transaction => {
-      const totalMeat = transaction.mutton_kg + transaction.beef_kg;
+      const muttonKg = transaction.mutton_kg || 0;
+      const beefKg = transaction.beef_kg || 0;
+      const totalMeat = muttonKg + beefKg;
       const costPerKg = totalMeat > 0 ? transaction.amount / totalMeat : 0;
+      const orderStatus = transaction.order_status || 'Not Paid';
+      
+      // Get transaction type and details
+      let transactionDetails = '';
+      if (transaction.transaction_type === 'Miscellaneous' && transaction.description) {
+        transactionDetails = transaction.description;
+      } else if (transaction.transaction_type === 'Mutton' || transaction.transaction_type === 'Beef') {
+        const qty = transaction.quantity || 0;
+        const carton = transaction.carton || 0;
+        transactionDetails = `Qty: ${qty}, Carton: ${carton}`;
+      } else {
+        // Legacy format or no specific details
+        transactionDetails = '-';
+      }
+      
       return `
       <tr>
         <td style="padding: 8px; border: 1px solid #ddd;">${transaction.supplier_name}</td>
         <td style="padding: 8px; border: 1px solid #ddd;">${new Date(transaction.created_at).toLocaleDateString()}</td>
         <td style="padding: 8px; border: 1px solid #ddd;">SAR ${transaction.amount.toFixed(2)}</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">${transaction.mutton_kg.toFixed(2)} kg</td>
-        <td style="padding: 8px; border: 1px solid #ddd;">${transaction.beef_kg.toFixed(2)} kg</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${muttonKg.toFixed(2)} kg</td>
+        <td style="padding: 8px; border: 1px solid #ddd;">${beefKg.toFixed(2)} kg</td>
         <td style="padding: 8px; border: 1px solid #ddd;">${totalMeat.toFixed(2)} kg</td>
         <td style="padding: 8px; border: 1px solid #ddd;">SAR ${costPerKg.toFixed(2)}/kg</td>
         <td style="padding: 8px; border: 1px solid #ddd;">${transaction.fund_source}</td>
+        <td style="padding: 8px; border: 1px solid #ddd; color: ${orderStatus === 'Paid' ? '#28a745' : '#dc3545'}; font-weight: bold;">${orderStatus}</td>
+        <td style="padding: 8px; border: 1px solid #ddd; font-style: ${transaction.transaction_type === 'Miscellaneous' ? 'italic' : 'normal'}; max-width: 200px; word-wrap: break-word;">${transactionDetails}</td>
       </tr>
     `;
     }).join('');
@@ -137,6 +180,14 @@ export default function ReportsScreen() {
             <div class="summary-item">
               <span class="summary-label">Shop Contributions:</span>
               <span class="summary-value">SAR ${filteredSummary.shopAmount.toFixed(2)} (${((filteredSummary.totalAmount > 0 ? filteredSummary.shopAmount / filteredSummary.totalAmount : 0) * 100).toFixed(1)}%)</span>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">Paid Orders:</span>
+              <span class="summary-value">SAR ${filteredSummary.paidAmount.toFixed(2)} (${filteredSummary.paidCount} transactions)</span>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">Unpaid Orders:</span>
+              <span class="summary-value">SAR ${filteredSummary.unpaidAmount.toFixed(2)} (${filteredSummary.unpaidCount} transactions)</span>
             </div>
           </div>
 
@@ -206,6 +257,32 @@ export default function ReportsScreen() {
             </div>
           </div>
 
+          ${(() => {
+            const miscTransactions = filteredTransactions.filter(t => t.transaction_type === 'Miscellaneous');
+            return miscTransactions.length > 0 ? `
+              <div class="summary">
+                <h2>📝 Miscellaneous Transactions</h2>
+                <div class="summary-item">
+                  <span class="summary-label">Total Miscellaneous Transactions:</span>
+                  <span class="summary-value">${miscTransactions.length}</span>
+                </div>
+                <div class="summary-item">
+                  <span class="summary-label">Total Amount:</span>
+                  <span class="summary-value">SAR ${miscTransactions.reduce((sum, t) => sum + t.amount, 0).toFixed(2)}</span>
+                </div>
+                <div style="margin-top: 15px;">
+                  <h3 style="margin-bottom: 10px;">Transaction Details:</h3>
+                  ${miscTransactions.map(t => `
+                    <div style="margin: 8px 0; padding: 8px; background: #f8f9fa; border-radius: 4px; border-left: 3px solid #007bff;">
+                      <strong>${t.supplier_name}</strong> - SAR ${t.amount.toFixed(2)} <span style="color: #666;">(${new Date(t.created_at).toLocaleDateString()})</span><br>
+                      <em style="color: #555;">${t.description || 'No description provided'}</em>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : '';
+          })()}
+
           ${filteredTransactions.length > 0 ? `
             <h2>📋 Detailed Transaction History</h2>
             <table>
@@ -219,6 +296,8 @@ export default function ReportsScreen() {
                   <th>Total Meat</th>
                   <th>Cost/kg</th>
                   <th>Fund Source</th>
+                  <th>Order Status</th>
+                  <th>Description/Comments</th>
                 </tr>
               </thead>
               <tbody>
@@ -337,6 +416,24 @@ export default function ReportsScreen() {
 
         <View style={styles.summaryGrid}>
           <SummaryCard
+            title="Paid Orders"
+            value={`SAR ${displaySummary.paidAmount?.toFixed(2) || '0.00'}`}
+            subtitle={`${displaySummary.paidCount || 0} transactions completed`}
+            icon="checkmark.circle"
+            color={colors.success}
+          />
+
+          <SummaryCard
+            title="Unpaid Orders"
+            value={`SAR ${displaySummary.unpaidAmount?.toFixed(2) || '0.00'}`}
+            subtitle={`${displaySummary.unpaidCount || 0} transactions pending`}
+            icon="clock"
+            color={colors.danger}
+          />
+        </View>
+
+        <View style={styles.summaryGrid}>
+          <SummaryCard
             title="Owner Funds"
             value={`SAR ${displaySummary.ownerAmount.toFixed(2)}`}
             subtitle={`${((displaySummary.totalAmount > 0 ? displaySummary.ownerAmount / displaySummary.totalAmount : 0) * 100).toFixed(0)}% of total`}
@@ -349,7 +446,7 @@ export default function ReportsScreen() {
             value={`SAR ${displaySummary.shopAmount.toFixed(2)}`}
             subtitle={`${((displaySummary.totalAmount > 0 ? displaySummary.shopAmount / displaySummary.totalAmount : 0) * 100).toFixed(0)}% of total`}
             icon="building.2"
-            color={colors.danger}
+            color={colors.primary}
           />
         </View>
 
@@ -411,20 +508,16 @@ export default function ReportsScreen() {
             
             <View style={styles.statItem}>
               <Text style={styles.statValue}>
-                {displayTransactions.length > 0 ? (new Set(displayTransactions.map(t => t.supplier_name)).size) : '0'}
+                {displaySummary.paidCount || 0}
               </Text>
-              <Text style={styles.statLabel}>Unique Suppliers</Text>
+              <Text style={styles.statLabel}>Paid Orders</Text>
             </View>
             
             <View style={styles.statItem}>
               <Text style={styles.statValue}>
-                {displayTransactions.length > 0 ? 
-                  new Date(Math.max(...displayTransactions.map(t => new Date(t.created_at).getTime()))).toLocaleDateString().split('/')[0] + '/' +
-                  new Date(Math.max(...displayTransactions.map(t => new Date(t.created_at).getTime()))).toLocaleDateString().split('/')[1]
-                  : '--'
-                }
+                {displaySummary.unpaidCount || 0}
               </Text>
-              <Text style={styles.statLabel}>Last Activity</Text>
+              <Text style={styles.statLabel}>Pending Orders</Text>
             </View>
           </View>
         </View>

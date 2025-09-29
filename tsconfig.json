@@ -4,6 +4,9 @@
     "strict": true,
     "baseUrl": ".",
     "jsx": "react-jsx",
+    "skipLibCheck": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
     "paths": {
       "@/*": [
         "./*"
@@ -15,7 +18,7 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
-    "workbox-config.js",
+    "workbox-config.js"
   ],
   "exclude": [
     "node_modules"

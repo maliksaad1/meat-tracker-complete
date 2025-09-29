@@ -106,11 +106,32 @@ export const useTransactions = () => {
       }
 
       // Filter by meat type
-      if (filters.meatType === 'mutton' && transaction.mutton_kg === 0) {
-        return false;
+      if (filters.meatType === 'mutton') {
+        if (transaction.transaction_type) {
+          // New structure
+          if (transaction.transaction_type !== 'Mutton') {
+            return false;
+          }
+        } else {
+          // Legacy structure
+          if ((transaction.mutton_kg || 0) === 0) {
+            return false;
+          }
+        }
       }
-      if (filters.meatType === 'beef' && transaction.beef_kg === 0) {
-        return false;
+      
+      if (filters.meatType === 'beef') {
+        if (transaction.transaction_type) {
+          // New structure
+          if (transaction.transaction_type !== 'Beef') {
+            return false;
+          }
+        } else {
+          // Legacy structure
+          if ((transaction.beef_kg || 0) === 0) {
+            return false;
+          }
+        }
       }
 
       return true;
@@ -122,22 +143,53 @@ export const useTransactions = () => {
     const transactionsToSummarize = filteredTransactions || transactions;
     
     return transactionsToSummarize.reduce(
-      (summary, transaction) => ({
-        totalAmount: summary.totalAmount + transaction.amount,
-        totalMutton: summary.totalMutton + transaction.mutton_kg,
-        totalBeef: summary.totalBeef + transaction.beef_kg,
-        ownerAmount: summary.ownerAmount + 
-          (transaction.fund_source === 'Owner' ? transaction.amount : 0),
-        shopAmount: summary.shopAmount + 
-          (transaction.fund_source === 'Shop' ? transaction.amount : 0),
-        transactionCount: summary.transactionCount + 1,
-      }),
+      (summary, transaction) => {
+        // Use new transaction_type structure or fall back to legacy fields
+        let muttonAmount = 0;
+        let beefAmount = 0;
+        
+        if (transaction.transaction_type) {
+          // New structure
+          if (transaction.transaction_type === 'Mutton') {
+            muttonAmount = transaction.quantity || 0;
+          } else if (transaction.transaction_type === 'Beef') {
+            beefAmount = transaction.quantity || 0;
+          }
+        } else {
+          // Legacy structure
+          muttonAmount = transaction.mutton_kg || 0;
+          beefAmount = transaction.beef_kg || 0;
+        }
+        
+        // Calculate payment status amounts
+        const orderStatus = transaction.order_status || 'Not Paid';
+        const isPaid = orderStatus === 'Paid';
+        
+        return {
+          totalAmount: summary.totalAmount + transaction.amount,
+          totalMutton: summary.totalMutton + muttonAmount,
+          totalBeef: summary.totalBeef + beefAmount,
+          ownerAmount: summary.ownerAmount + 
+            (transaction.fund_source === 'Owner' ? transaction.amount : 0),
+          shopAmount: summary.shopAmount + 
+            (transaction.fund_source === 'Shop' ? transaction.amount : 0),
+          paidAmount: summary.paidAmount + (isPaid ? transaction.amount : 0),
+          unpaidAmount: summary.unpaidAmount + (!isPaid ? transaction.amount : 0),
+          paidCount: summary.paidCount + (isPaid ? 1 : 0),
+          unpaidCount: summary.unpaidCount + (!isPaid ? 1 : 0),
+          transactionCount: summary.transactionCount + 1,
+        };
+      },
       {
         totalAmount: 0,
         totalMutton: 0,
         totalBeef: 0,
         ownerAmount: 0,
         shopAmount: 0,
+        paidAmount: 0,
+        unpaidAmount: 0,
+        paidCount: 0,
+        unpaidCount: 0,
         transactionCount: 0,
       }
     );

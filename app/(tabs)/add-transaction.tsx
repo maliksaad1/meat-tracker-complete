@@ -12,8 +12,13 @@ interface FormData {
   supplier_name: string;
   supplier_phone: string;
   amount: string;
-  mutton_kg: string;
-  beef_kg: string;
+  transaction_type: 'Mutton' | 'Beef' | 'Miscellaneous' | '';
+  order_status: 'Paid' | 'Not Paid' | '';
+  // For Mutton and Beef
+  quantity: string;
+  carton: string;
+  // For Miscellaneous
+  description: string;
   fund_source: 'Owner' | 'Shop' | '';
 }
 
@@ -21,8 +26,11 @@ interface FormErrors {
   supplier_name?: string;
   supplier_phone?: string;
   amount?: string;
-  mutton_kg?: string;
-  beef_kg?: string;
+  transaction_type?: string;
+  order_status?: string;
+  quantity?: string;
+  carton?: string;
+  description?: string;
   fund_source?: string;
 }
 
@@ -34,8 +42,11 @@ export default function AddTransactionScreen() {
     supplier_name: '',
     supplier_phone: '',
     amount: '',
-    mutton_kg: '',
-    beef_kg: '',
+    transaction_type: '',
+    order_status: '',
+    quantity: '',
+    carton: '',
+    description: '',
     fund_source: '',
   });
   
@@ -49,12 +60,43 @@ export default function AddTransactionScreen() {
 
   useEffect(() => {
     if (editingTransaction) {
+      // Handle backward compatibility for existing transactions
+      let transactionType: 'Mutton' | 'Beef' | 'Miscellaneous' = 'Miscellaneous';
+      let quantity = '';
+      let carton = '';
+      let description = '';
+      
+      if (editingTransaction.transaction_type) {
+        transactionType = editingTransaction.transaction_type;
+        quantity = editingTransaction.quantity?.toString() || '';
+        carton = editingTransaction.carton?.toString() || '';
+        description = editingTransaction.description || '';
+      } else {
+        // Legacy data conversion
+        const muttonKg = editingTransaction.mutton_kg || 0;
+        const beefKg = editingTransaction.beef_kg || 0;
+        
+        if (muttonKg > 0 && beefKg === 0) {
+          transactionType = 'Mutton';
+          quantity = muttonKg.toString();
+        } else if (beefKg > 0 && muttonKg === 0) {
+          transactionType = 'Beef';
+          quantity = beefKg.toString();
+        } else {
+          transactionType = 'Miscellaneous';
+          description = `Mutton: ${muttonKg}kg, Beef: ${beefKg}kg`;
+        }
+      }
+      
       setFormData({
         supplier_name: editingTransaction.supplier_name,
         supplier_phone: editingTransaction.supplier_phone,
         amount: editingTransaction.amount.toString(),
-        mutton_kg: editingTransaction.mutton_kg.toString(),
-        beef_kg: editingTransaction.beef_kg.toString(),
+        transaction_type: transactionType,
+        order_status: (editingTransaction as any).order_status || 'Not Paid', // Default for existing transactions
+        quantity,
+        carton,
+        description,
         fund_source: editingTransaction.fund_source,
       });
     }
@@ -80,25 +122,43 @@ export default function AddTransactionScreen() {
       }
     }
 
+    if (!formData.transaction_type) {
+      newErrors.transaction_type = 'Transaction type is required';
+    }
+
+    if (!formData.order_status) {
+      newErrors.order_status = 'Order status is required';
+    }
+
+    // Validate based on transaction type
+    if (formData.transaction_type === 'Mutton' || formData.transaction_type === 'Beef') {
+      if (!formData.quantity.trim()) {
+        newErrors.quantity = 'Quantity is required';
+      } else {
+        const quantity = parseFloat(formData.quantity);
+        if (isNaN(quantity) || quantity <= 0) {
+          newErrors.quantity = 'Quantity must be a positive number';
+        }
+      }
+
+      if (!formData.carton.trim()) {
+        newErrors.carton = 'Carton is required';
+      } else {
+        const carton = parseFloat(formData.carton);
+        if (isNaN(carton) || carton <= 0) {
+          newErrors.carton = 'Carton must be a positive number';
+        }
+      }
+    }
+
+    if (formData.transaction_type === 'Miscellaneous') {
+      if (!formData.description.trim()) {
+        newErrors.description = 'Description is required for miscellaneous transactions';
+      }
+    }
+
     if (!formData.fund_source) {
       newErrors.fund_source = 'Fund source is required';
-    }
-
-    // Validate meat quantities
-    const muttonKg = parseFloat(formData.mutton_kg) || 0;
-    const beefKg = parseFloat(formData.beef_kg) || 0;
-
-    if (muttonKg < 0) {
-      newErrors.mutton_kg = 'Mutton quantity cannot be negative';
-    }
-
-    if (beefKg < 0) {
-      newErrors.beef_kg = 'Beef quantity cannot be negative';
-    }
-
-    if (muttonKg === 0 && beefKg === 0) {
-      newErrors.mutton_kg = 'At least one meat quantity must be greater than 0';
-      newErrors.beef_kg = 'At least one meat quantity must be greater than 0';
     }
 
     setErrors(newErrors);
@@ -117,9 +177,18 @@ export default function AddTransactionScreen() {
         supplier_name: formData.supplier_name.trim(),
         supplier_phone: formData.supplier_phone.trim(),
         amount: parseFloat(formData.amount),
-        mutton_kg: parseFloat(formData.mutton_kg) || 0,
-        beef_kg: parseFloat(formData.beef_kg) || 0,
+        transaction_type: formData.transaction_type as 'Mutton' | 'Beef' | 'Miscellaneous',
+        order_status: formData.order_status as 'Paid' | 'Not Paid',
+        quantity: (formData.transaction_type === 'Mutton' || formData.transaction_type === 'Beef') 
+          ? parseFloat(formData.quantity) : undefined,
+        carton: (formData.transaction_type === 'Mutton' || formData.transaction_type === 'Beef') 
+          ? parseFloat(formData.carton) : undefined,
+        description: formData.transaction_type === 'Miscellaneous' 
+          ? formData.description.trim() : undefined,
         fund_source: formData.fund_source as 'Owner' | 'Shop',
+        // Keep legacy fields for backward compatibility
+        mutton_kg: formData.transaction_type === 'Mutton' ? parseFloat(formData.quantity) : 0,
+        beef_kg: formData.transaction_type === 'Beef' ? parseFloat(formData.quantity) : 0,
       };
 
       if (isEditing && editingTransaction) {
@@ -155,8 +224,11 @@ export default function AddTransactionScreen() {
         supplier_name: '',
         supplier_phone: '',
         amount: '',
-        mutton_kg: '',
-        beef_kg: '',
+        transaction_type: '',
+        order_status: '',
+        quantity: '',
+        carton: '',
+        description: '',
         fund_source: '',
       });
       
@@ -194,8 +266,11 @@ export default function AddTransactionScreen() {
                 supplier_name: '',
                 supplier_phone: '',
                 amount: '',
-                mutton_kg: '',
-                beef_kg: '',
+                transaction_type: '',
+                order_status: '',
+                quantity: '',
+                carton: '',
+                description: '',
                 fund_source: '',
               });
               router.back();
@@ -250,27 +325,87 @@ export default function AddTransactionScreen() {
             required
           />
 
-          <View style={styles.meatSection}>
-            <Text style={styles.sectionTitle}>Meat Quantities (kg)</Text>
-            
-            <CustomTextInput
-              label="Mutton (kg)"
-              value={formData.mutton_kg}
-              onChangeText={(text) => setFormData({ ...formData, mutton_kg: text })}
-              placeholder="0.0"
-              keyboardType="decimal-pad"
-              error={errors.mutton_kg}
-            />
+          <CustomDropdown
+            label="Transaction Type"
+            value={formData.transaction_type}
+            onValueChange={(value) => {
+              setFormData({ 
+                ...formData, 
+                transaction_type: value as any,
+                // Reset conditional fields when type changes
+                quantity: '',
+                carton: '',
+                description: ''
+              });
+            }}
+            items={[
+              { label: 'Mutton', value: 'Mutton' },
+              { label: 'Beef', value: 'Beef' },
+              { label: 'Miscellaneous', value: 'Miscellaneous' },
+            ]}
+            placeholder="Select transaction type"
+            error={errors.transaction_type}
+            required
+          />
 
-            <CustomTextInput
-              label="Beef (kg)"
-              value={formData.beef_kg}
-              onChangeText={(text) => setFormData({ ...formData, beef_kg: text })}
-              placeholder="0.0"
-              keyboardType="decimal-pad"
-              error={errors.beef_kg}
-            />
-          </View>
+          <CustomDropdown
+            label="Order Status"
+            value={formData.order_status}
+            onValueChange={(value) => setFormData({ ...formData, order_status: value as any })}
+            items={[
+              { label: 'Paid', value: 'Paid' },
+              { label: 'Not Paid', value: 'Not Paid' },
+            ]}
+            placeholder="Select order status"
+            error={errors.order_status}
+            required
+          />
+
+          {/* Conditional fields based on transaction type */}
+          {(formData.transaction_type === 'Mutton' || formData.transaction_type === 'Beef') && (
+            <View style={styles.conditionalSection}>
+              <Text style={styles.sectionTitle}>
+                {formData.transaction_type} Details
+              </Text>
+              
+              <CustomTextInput
+                label="Quantity"
+                value={formData.quantity}
+                onChangeText={(text) => setFormData({ ...formData, quantity: text })}
+                placeholder="0.0"
+                keyboardType="decimal-pad"
+                error={errors.quantity}
+                required
+              />
+
+              <CustomTextInput
+                label="Carton"
+                value={formData.carton}
+                onChangeText={(text) => setFormData({ ...formData, carton: text })}
+                placeholder="0"
+                keyboardType="decimal-pad"
+                error={errors.carton}
+                required
+              />
+            </View>
+          )}
+
+          {formData.transaction_type === 'Miscellaneous' && (
+            <View style={styles.conditionalSection}>
+              <Text style={styles.sectionTitle}>Miscellaneous Details</Text>
+              
+              <CustomTextInput
+                label="Description"
+                value={formData.description}
+                onChangeText={(text) => setFormData({ ...formData, description: text })}
+                placeholder="Enter description"
+                multiline
+                numberOfLines={3}
+                error={errors.description}
+                required
+              />
+            </View>
+          )}
 
           <CustomDropdown
             label="Fund Source"
@@ -319,6 +454,9 @@ const styles = StyleSheet.create({
   },
   form: {
     marginTop: 16,
+  },
+  conditionalSection: {
+    marginBottom: 16,
   },
   meatSection: {
     marginBottom: 16,
